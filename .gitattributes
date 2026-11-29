@@ -1,0 +1,27 @@
+# Files used inside Linux containers keep LF line endings on every checkout (Windows included);
+# CRLF breaks shell scripts, entrypoints and some config parsers.
+* text=auto
+
+*.sh                text eol=lf
+*.py                text eol=lf
+Dockerfile          text eol=lf
+*.dockerfile        text eol=lf
+.dockerignore       text eol=lf
+*.conf              text eol=lf
+docker-compose*.yml text eol=lf
+compose*.yml        text eol=lf
+.env.example        text eol=lf
+Makefile            text eol=lf
+.gitattributes      text eol=lf
+
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.webp  binary
+*.ico   binary
+*.wav   binary
+*.mp3   binary
+*.woff  binary
+*.woff2 binary
+*.pdf   binary

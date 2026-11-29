@@ -17,6 +17,7 @@ import { useApp } from '../context/AppContext';
 import { deviceLocation, useDeviceLocation } from '../services/useDeviceLocation';
 import { GoogleMapsAttribution } from '../components/common/GoogleMapsAttribution';
 import { useAppDispatch } from '../store/hooks';
+import { getPublicConfig, KEY_NOT_SET } from '../config/publicConfig';
 import { fetchSavedPlaces } from '../store/reducers/savedPlacesSlice';
 import { fetchUserTrips } from '../store/reducers/tripsSlice';
 import { wsClient } from '../services/wsClient';
@@ -66,6 +67,14 @@ const MicButtonInner: React.FC<{ raised: boolean; inlineTarget: HTMLElement | nu
   const confirmKindRef = useRef<'confirm' | 'cancel' | null>(null);
   const noteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (noteTimerRef.current) clearTimeout(noteTimerRef.current); }, []);
+
+  // The server says which keys are set (GET /api/public-config). No OPENAI_API_KEY: say so on tap, don't record.
+  const voiceKeyMissingRef = useRef(false);
+  useEffect(() => {
+    let alive = true;
+    void getPublicConfig().then((cfg) => { if (alive) voiceKeyMissingRef.current = cfg.features.voice_stt === false; });
+    return () => { alive = false; };
+  }, []);
 
   const phaseRef = useRef<Phase>('idle');
   const conversationId = useRef(`conv_${newId()}`);
@@ -341,6 +350,10 @@ const MicButtonInner: React.FC<{ raised: boolean; inlineTarget: HTMLElement | nu
       setPhaseBoth('idle');
     }
     if (phaseRef.current !== 'idle') return;
+    if (voiceKeyMissingRef.current) {
+      report(KEY_NOT_SET.voice, 'key_not_set: OPENAI_API_KEY');
+      return;
+    }
 
     // Inside the tap, before any await: unlock reply playback (iOS) and stop any playing reply.
     replyPlayer.prime();

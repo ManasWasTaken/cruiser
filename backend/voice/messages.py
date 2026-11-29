@@ -60,6 +60,7 @@ class ErrorCode:
     UNAVAILABLE = "unavailable"          # limiter/Redis down: fail closed
     TTS_FAILED = "tts_failed"            # the spoken reply couldn't be made (the turn still worked)
     TURN_CRASHED = "turn_crashed"        # an unexpected exception while handling the turn
+    KEY_NOT_SET = "key_not_set"          # the server has no API key for this step (see .env.example)
 
 
 # Messages the app can show as they are.
@@ -74,6 +75,7 @@ ERROR_MESSAGES = {
     ErrorCode.UNAVAILABLE: "Voice is unavailable right now. Please try again shortly.",
     ErrorCode.TTS_FAILED: "Couldn't play the reply.",
     ErrorCode.TURN_CRASHED: "Something went wrong. Please try again.",
+    ErrorCode.KEY_NOT_SET: "OpenAI key not set (OPENAI_API_KEY). Add it to .env and restart to use voice.",
 }
 
 

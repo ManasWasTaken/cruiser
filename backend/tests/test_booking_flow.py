@@ -211,7 +211,7 @@ check("choices: airline", [C("flight_airline", x) for x in ("jo sasta mile", "In
 combos = [list(c) for n in (1, 2, 3) for c in itertools.combinations(BF.SERVICES, n)]
 for combo in combos:
     v = wsd("booking:start", T1)
-    ok = v.get("question") == "services" and v["progress"]["label"] == "1 of %d" % 4 and v["testNote"].startswith("Test version")
+    ok = v.get("question") == "services" and v["progress"]["label"] == "1 of %d" % 4 and v["testNote"].startswith("Email abhi configure nahi hai")
     v = ans(T1, combo)
     asked = []
     while v.get("kind") == "choice":
@@ -229,7 +229,7 @@ for combo in combos:
     ok = ok and any(line["part"] == "traveller:0" and line["text"] == "Asha Ak (34)" for line in v["summary"])
     ok = ok and not any("bujurg" in line["text"].lower() or "elderly" in line["text"].lower() for line in v["summary"])
     v = ans(T1, "yes")
-    ok = ok and v.get("finished") and re.fullmatch(r"Aapki request save ho gayi hai: BR-\d+\. Abhi ye test hai, partner ko nahi bheji gayi\.", v["message"])         and v["request"]["status"] == "new" and not redis_conn.exists(key(uid_a, T1))
+    ok = ok and v.get("finished") and re.fullmatch(r"Aapki request save ho gayi hai: BR-\d+\. Email abhi configure nahi hai, isliye partner ko nahi bheji gayi\.", v["message"])         and v["request"]["status"] == "new" and not redis_conn.exists(key(uid_a, T1))
     check(f"screen: {'+'.join(combo)} -> only its questions, 'any' accepted, review, test message, state deleted", ok, asked)
 
 # invalid answers + confirm-once ages + read-back no + change one part
@@ -442,7 +442,7 @@ with mock.patch.object(openai_client, "chat_tools", fake):
     check("voice hi: then the review again", r.reply_text.startswith("Hotel 3-star, ek kamra. Teen yatri."), r.reply_text)
     r = turn("haan")
     check("voice hi: finish -> 'Aapki request save ho gayi hai: BR-…' and the state is deleted",
-          re.fullmatch(r"Aapki request save ho gayi hai: BR-\d+\. Abhi ye test hai, partner ko nahi bheji gayi\.", r.reply_text)
+          re.fullmatch(r"Aapki request save ho gayi hai: BR-\d+\. Email abhi configure nahi hai, isliye partner ko nahi bheji gayi\.", r.reply_text)
           and not redis_conn.exists(key(uid_a, T2)), r.reply_text)
     check("voice hi: the model was called once only (for the one-letter name code couldn't accept)",
           FakeTools.calls == [["booking_answer"]], FakeTools.calls)
@@ -613,9 +613,9 @@ with mock.patch.object(openai_client, "chat_tools", fake):
     st = BF.BookingState(trip_id="x", adults=2, children=0, services=["train", "hotel"],
                          answers={"train_class": "2A", "train_time": "morning", "train_tatkal": "any",
                                   "hotel_type": "3star", "hotel_rooms": 2},
-                         travellers=[{"name": "Umanath", "age": 40}, {"name": "Sita", "age": 38}], phone="7439389068", phone_ok=True)
+                         travellers=[{"name": "Umanath", "age": 40}, {"name": "Sita", "age": 38}], phone="9876501234", phone_ok=True)
     spoken = BF.prompt_for(st, "review", "hi", spoken=True)
-    check("spoken review: the real case", spoken == "Train 2AC, subah. Hotel 3-star, do kamre. Do yatri. Phone 74393 89068. "
+    check("spoken review: the real case", spoken == "Train 2AC, subah. Hotel 3-star, do kamre. Do yatri. Phone 98765 01234. "
           "Details booking partner ko bheji jayengi. Sahi hai?", spoken)
     worst = []
     for combo in combos:

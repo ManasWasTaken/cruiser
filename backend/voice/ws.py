@@ -12,6 +12,7 @@ Transcription runs in a threadpool, so /ws/app traffic is never blocked by a voi
 import asyncio
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Tuple, Any
@@ -26,8 +27,16 @@ logger = logging.getLogger("voice")
 
 COOKIE_NAME = "voyageai_session"
 AUTH_TIMEOUT_SECONDS = 5
-RATE_PER_MINUTE = 15
-RATE_PER_DAY = 100
+def _env_limit(name: str, default: int) -> int:
+    try:
+        value = int((os.getenv(name) or "").strip())
+        return value if value > 0 else default
+    except ValueError:
+        return default
+
+
+RATE_PER_MINUTE = _env_limit("VOICE_PER_USER_PER_MINUTE", 15)
+RATE_PER_DAY = _env_limit("VOICE_PER_USER_PER_DAY", 100)
 
 CLOSE_UNAUTHORIZED = 4401
 CLOSE_FORBIDDEN_ORIGIN = 4403
@@ -158,7 +167,11 @@ async def _process_turn(ws: WebSocket, conn: _Conn, pcm: bytes, ctx: pipeline.Tu
                                     tts_error=result.tts_error if pipeline.tts_failed(result) else None))
             total_ms = int((time.perf_counter() - stop_at) * 1000)  # stop received -> reply sent
             logger.info("[VOICE] turn=%s total_ms=%s action=%s", ctx.turn_id, total_ms, result.action)
-            if result.tts_error and result.tts_error != "tts_disabled":
+            if result.tts_error and "no_api_key" in result.tts_error:      # SARVAM_API_KEY is not set
+                await _send(ws, m.error(m.ErrorCode.KEY_NOT_SET, turn_id=ctx.turn_id, detail="SARVAM_API_KEY",
+                                        message="Sarvam key not set (SARVAM_API_KEY): the reply is shown as text. "
+                                                "Add it to .env for a spoken reply."))
+            elif result.tts_error and result.tts_error != "tts_disabled":
                 await _send(ws, m.error(m.ErrorCode.TTS_FAILED, turn_id=ctx.turn_id, detail=result.tts_error))
     except Exception as err:
         logger.exception("[VOICE] turn=%s crashed", ctx.turn_id)   # server log: full traceback

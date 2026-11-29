@@ -123,9 +123,23 @@ class PlaceSearch:
 class MapSearchUnavailable(Exception):
     """Google quota reached or the demo key is paused. Show "Map search isn't available right now"."""
 
-    def __init__(self, google_calls: int = 0):
+    def __init__(self, google_calls: int = 0, message: str = ""):
         super().__init__("map search unavailable")
         self.google_calls = google_calls
+        self.message = message or MAP_SEARCH_UNAVAILABLE_MESSAGE
+
+
+class MapKeyNotSet(MapSearchUnavailable):
+    """No Google Maps server key in the environment: say which key, without calling Google."""
+
+    def __init__(self):
+        super().__init__(0, MAP_KEY_NOT_SET_MESSAGE)
+
+
+def _require_server_key() -> None:
+    from services.maps_keys import resolve_server_key
+    if not resolve_server_key():
+        raise MapKeyNotSet()
 
 
 class PlaceResults(list):
@@ -136,6 +150,7 @@ class PlaceResults(list):
 
 
 MAP_SEARCH_UNAVAILABLE_MESSAGE = "Map search isn't available right now. Please try again later."
+MAP_KEY_NOT_SET_MESSAGE = "Map key not set (GOOGLE_MAPS_SERVER_KEY). Add it to .env to search places."
 
 
 def _merge_same_name(items: List[Any], place_of) -> List[Any]:
@@ -222,6 +237,7 @@ def suggest_places(query: str) -> List[Dict[str, Any]]:
     clean = (query or "").strip()
     if len(clean) < SUGGEST_MIN_CHARS:
         return []
+    _require_server_key()
     from services.google_maps_service import GoogleCallCounter, GoogleQuotaError, autocomplete_places
     counter = GoogleCallCounter()
     try:
@@ -241,6 +257,7 @@ def resolve_place(place_id: str) -> Optional[Dict[str, Any]]:
     pid = (place_id or "").strip()
     if not is_valid_place_id(pid):
         return None
+    _require_server_key()
     counter = GoogleCallCounter()
     try:
         d = _run_sync(get_place_details(pid, counter=counter))
@@ -258,6 +275,7 @@ def resolve_place(place_id: str) -> Optional[Dict[str, Any]]:
 def search_places(query: str) -> PlaceResults:
     """Ranked India-only results of search_places_detailed, for the map search box, trip destination search
     and voice look-ups. Raises MapSearchUnavailable when Google's quota is reached or the key is paused."""
+    _require_server_key()
     found = search_places_detailed(query)
     if found.unavailable:
         raise MapSearchUnavailable(found.google_calls)

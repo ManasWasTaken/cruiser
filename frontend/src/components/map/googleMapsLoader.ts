@@ -6,6 +6,7 @@
  * one release, with a console warning naming the variable). The key itself is never logged.
  */
 import { importLibrary, setOptions } from '@googlemaps/js-api-loader';
+import { getPublicConfig } from '../../config/publicConfig';
 
 function browserKey(): string {
   const fresh = (import.meta.env.VITE_GOOGLE_MAPS_BROWSER_KEY || '').trim();
@@ -17,7 +18,16 @@ function browserKey(): string {
   return old;
 }
 
-export const GOOGLE_MAPS_KEY: string = browserKey();
+/** The build-time key (local dev .env). Docker builds have none: the key then comes from the server at runtime. */
+export let GOOGLE_MAPS_KEY: string = browserKey();
+
+/** The key to use: the build-time one, else GOOGLE_MAPS_BROWSER_KEY served by GET /api/public-config. */
+async function resolveKey(): Promise<string> {
+  if (!GOOGLE_MAPS_KEY) {
+    GOOGLE_MAPS_KEY = (await getPublicConfig()).mapsBrowserKey;
+  }
+  return GOOGLE_MAPS_KEY;
+}
 /** Google's demo Map ID: vector map + advanced markers (no Cloud Styling). */
 export const MAP_ID = 'DEMO_MAP_ID';
 
@@ -67,7 +77,7 @@ export function mapsAuthFailed(): boolean {
 export async function loadGoogleLibrary<T extends keyof google.maps.ImportLibraryMap>(
   name: T,
 ): Promise<google.maps.ImportLibraryMap[T]> {
-  if (!GOOGLE_MAPS_KEY) throw new MapUnavailableError('no_key');
+  if (!(await resolveKey())) throw new MapUnavailableError('no_key');
   if (authFailed) throw new MapUnavailableError('auth_failure');
   configure();
   try {

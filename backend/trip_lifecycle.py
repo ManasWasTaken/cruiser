@@ -6,6 +6,7 @@ create_trip_for_user, so validation, limits and queueing behave the same way.
 The voice agent's create_trip tool must call it too.
 """
 import json
+import os
 import unicodedata
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -274,6 +275,13 @@ def _build_from_card_now(db: Session, trip: TripModel, card_id: str, total_days:
     return True
 
 
+def _ai_key_ready() -> bool:
+    """AI_PROVIDER=mock needs no key; otherwise one of the itinerary providers' keys must be set."""
+    if (os.getenv("AI_PROVIDER") or "").strip().lower() == "mock":
+        return True
+    return any((os.getenv(k) or "").strip() for k in ("OPENAI_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY"))
+
+
 def create_trip_for_user(
     db: Session,
     auth_user: AuthUser,
@@ -344,6 +352,11 @@ def create_trip_for_user(
     plan_card = _plan_card_meta(trip_data.get("planCardId"), destination)
     if plan_card:
         pref_snapshot["planCard"] = plan_card
+
+    # A new plan needs an AI key (a checked plan card does not). Say which key, instead of a trip that fails later.
+    if not plan_card and not _ai_key_ready():
+        raise TripValidationError("OpenAI key not set (OPENAI_API_KEY): new trips need it. Add it to .env and "
+                                  "restart. The sample trips work without a key.")
 
     budget = {
         "level": budget_level,

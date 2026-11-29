@@ -2,8 +2,11 @@ import type { SessionData, LoginPayload, RegisterPayload, OnboardingUpdatePayloa
 import { wsClient } from '../services/wsClient';
 import { getApiBaseUrl, getAuthHeaders, setAuthToken, getAuthToken } from '../config/apiConfig';
 import { clearPersistedCache } from '../store/cache/persist';
+import { getPublicConfig } from '../config/publicConfig';
 
 let inMemorySession: SessionData | null = null;
+// Demo mode: after an explicit logout, show the normal login screen instead of signing in again (until reload).
+let demoOptOut = false;
 
 export const authService = {
   clearSessionCache() {
@@ -196,6 +199,12 @@ export const authService = {
       return cached;
     }
 
+    // Demo mode (server DEMO_MODE=true): open the demo account instead of the login screen.
+    if (!demoOptOut) {
+      const demo = await this.demoLogin();
+      if (demo) return demo;
+    }
+
     // No session. Drop only the in-memory session; the caller probes the server and purges the
     // persisted data cache only when the server confirms there is no session (not on an outage).
     inMemorySession = null;
@@ -203,7 +212,33 @@ export const authService = {
     return null;
   },
 
+  /** POST /api/auth/demo-login, only when the server says demo mode is on. The server holds the credentials. */
+  async demoLogin(): Promise<SessionData | null> {
+    try {
+      if (!(await getPublicConfig()).demoMode) return null;
+      const response = await fetch(`${getApiBaseUrl()}/api/auth/demo-login`, {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        credentials: 'include',
+      });
+      if (!response.ok) return null;
+      const data = await response.json();
+      if (!data?.token || !data?.authUser) return null;
+      const session: SessionData = {
+        token: data.token,
+        authUser: data.authUser,
+        userProfile: data.userProfile,
+        userPreferences: data.userPreferences,
+      };
+      this.saveCachedSession(session);
+      return session;
+    } catch {
+      return null;
+    }
+  },
+
   async logout(): Promise<void> {
+    demoOptOut = true;
     const url = `${getApiBaseUrl()}/api/auth/logout`;
     try {
       await fetch(url, {

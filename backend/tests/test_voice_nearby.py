@@ -23,6 +23,7 @@ dotenv.load_dotenv = lambda *a, **k: None
 os.environ["DATABASE_URL"] = "postgresql://x:y@127.0.0.1:1/none"
 os.environ["AI_PROVIDER"] = "mock"
 os.environ["OPENAI_API_KEY"] = "test-key-not-real"
+os.environ["GOOGLE_MAPS_SERVER_KEY"] = "test-key-not-real"   # Google is simulated below; no key = "Map key not set"
 os.environ["VOICE_TTS_ENABLED"] = "false"
 os.environ.pop("VOICE_DEBUG_STORE", None)
 

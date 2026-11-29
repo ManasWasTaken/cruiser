@@ -1,8 +1,11 @@
+import demo as _demo_boot  # first: placeholder values from .env.example count as not set
+_demo_boot.clear_placeholder_values()
 from fastapi import FastAPI, HTTPException, Header, Depends, Response, Request, BackgroundTasks, status, WebSocket, WebSocketDisconnect, Query
 from fastapi.responses import HTMLResponse
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Optional, List, Dict, Any, Union
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 import json
 import os
@@ -126,7 +129,6 @@ DB_POOL_OVERFLOW = _PromGauge("db_pool_overflow", "SQLAlchemy pool overflow")
 # CORS: only these sites may call the API with the user's login cookie.
 # Add more with the comma-separated ALLOWED_ORIGINS env var.
 _DEFAULT_ALLOWED_ORIGINS = [
-    "https://tour-guide-v1.netlify.app",
     "http://localhost",
     "http://localhost:80",
     "http://127.0.0.1",
@@ -139,9 +141,14 @@ _DEFAULT_ALLOWED_ORIGINS = [
     "http://127.0.0.1:5248",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
+    # docker compose: the proxy's public port (PUBLIC_PORT, default 8080)
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
 ]
 ALLOWED_ORIGINS = list(dict.fromkeys(
     _DEFAULT_ALLOWED_ORIGINS
+    # PUBLIC_URL: the address people open (docker-compose.yml sets it from PUBLIC_PORT)
+    + [o.strip().rstrip("/") for o in [os.getenv("PUBLIC_URL", "")] if o.strip()]
     + [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 ))
 
@@ -212,7 +219,24 @@ from rate_limiter import (
 # Production Rate Limiters: Network (Auth/Public) & User (Heavy Compute/Paid/Session)
 # Login and paid AI limiters fail closed: if Redis is down they reject instead of letting everything through.
 auth_login_limiter = NetworkRateLimiter(requests=5, window_seconds=60, key_prefix="rl:auth:login", fail_closed=True)
-auth_register_limiter = NetworkRateLimiter(requests=5, window_seconds=60, key_prefix="rl:auth:register", fail_closed=True)
+def _env_int(name: str, default: int) -> int:
+    try:
+        value = int((os.getenv(name) or "").strip())
+        return value if value > 0 else default
+    except ValueError:
+        return default
+
+
+# Registration (open, so anyone with the link can make an account): per-IP throttle + per-IP daily cap, from env.
+REGISTRATION_ENABLED = (os.getenv("REGISTRATION_ENABLED", "true").strip().lower() != "false")
+auth_register_limiter = NetworkRateLimiter(requests=_env_int("REGISTER_PER_IP_PER_MINUTE", 5), window_seconds=60,
+                                           key_prefix="rl:auth:register", fail_closed=True)
+auth_register_daily_limiter = NetworkRateLimiter(requests=_env_int("REGISTER_PER_IP_PER_DAY", 20),
+                                                 window_seconds=86_400, key_prefix="rl:auth:register:day",
+                                                 fail_closed=True)
+# New trips (each one is a paid AI call): a daily cap per user, from env.
+trip_daily_limiter = UserRateLimiter(requests=_env_int("TRIPS_PER_USER_PER_DAY", 10), window_seconds=86_400,
+                                     key_prefix="rl:ai:trip:day", fail_closed=True)
 
 ai_trip_limiter = UserRateLimiter(requests=10, window_seconds=60, key_prefix="rl:ai:trip", fail_closed=True)
 ai_chat_limiter = UserRateLimiter(requests=20, window_seconds=60, key_prefix="rl:ai:chat", fail_closed=True)
@@ -518,8 +542,64 @@ def verify_trip_ownership(trip_id: str, user_id: str, db: Session) -> TripModel:
 def root():
     return {"app": "VoyageAI OS PostgreSQL API", "status": "online"}
 
-@app.post("/api/auth/register", dependencies=[Depends(auth_register_limiter)])
+@app.get("/api/health", include_in_schema=False)
+def health():
+    """Container healthcheck: the database answers a query and Redis answers PING. Never needs an API key."""
+    from redis_client import redis_conn
+    try:
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+        redis_conn.ping()
+    except Exception as err:  # noqa: BLE001 - only the class name is returned
+        raise HTTPException(status_code=503, detail=f"not ready: {type(err).__name__}")
+    return {"status": "ok"}
+
+
+@app.get("/api/public-config")
+def public_config():
+    """What the app needs before login. No secrets: demo mode on/off, which features have their keys (true/false
+    per feature, never a value), and the Google Maps BROWSER key, which is public by design (it is sent to every
+    browser that shows the map; restrict it by HTTP referrer in Google Cloud)."""
+    import demo
+    return {
+        "demoMode": demo.demo_active(),
+        "registrationEnabled": REGISTRATION_ENABLED,
+        "mapsBrowserKey": (os.getenv("GOOGLE_MAPS_BROWSER_KEY") or "").strip(),
+        "features": demo.feature_status(),
+    }
+
+
+import demo as _demo  # noqa: E402
+
+if _demo.demo_mode():
+    @app.post("/api/auth/demo-login", dependencies=[Depends(auth_login_limiter)])
+    async def demo_login(request: Request, response: Response, db: Session = Depends(get_db)):
+        """DEMO_MODE=true only (not registered otherwise): a normal session for the seeded demo account."""
+        if not _demo.demo_active():
+            raise HTTPException(status_code=404, detail="Not Found")
+
+        def _open():
+            uid = _demo.demo_user_id(db)
+            if not uid:
+                raise LookupError("demo account missing")
+            token, _ = auth.create_session_record(db, uid)
+            db.commit()
+            auth_user, user_profile, user_prefs = auth.get_session_user(db, token)
+            return token, auth_user, user_profile, user_prefs
+
+        try:
+            token, auth_user, user_profile, user_prefs = await run_in_threadpool(_open)
+        except LookupError:
+            raise HTTPException(status_code=503, detail="The demo account is not ready yet.")
+        set_session_cookie(response, token, request)
+        await cache_user_session(token, auth_user.id)
+        return {"token": token, "authUser": auth_user, "userProfile": user_profile, "userPreferences": user_prefs}
+
+
+@app.post("/api/auth/register", dependencies=[Depends(auth_register_limiter), Depends(auth_register_daily_limiter)])
 async def register(req: RegisterRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+    if not REGISTRATION_ENABLED:
+        raise HTTPException(status_code=403, detail="Registration is turned off on this server.")
     log_frontend_payload(
         endpoint="POST /api/auth/register",
         payload={"email": req.email, "name": req.name},
@@ -1088,23 +1168,23 @@ async def process_ws_action(
             return []
         try:
             return await run_in_threadpool(search_places, q)
-        except MapSearchUnavailable:
-            raise HTTPException(status_code=503, detail=MAP_SEARCH_UNAVAILABLE_MESSAGE)
+        except MapSearchUnavailable as err:
+            raise HTTPException(status_code=503, detail=err.message)
 
     elif reqname == "places:suggest":
         # Typing: autocomplete only (3+ characters), no Place Details.
         q = data.get("query") or data.get("q") or ""
         try:
             return await run_in_threadpool(suggest_places, q)
-        except MapSearchUnavailable:
-            raise HTTPException(status_code=503, detail=MAP_SEARCH_UNAVAILABLE_MESSAGE)
+        except MapSearchUnavailable as err:
+            raise HTTPException(status_code=503, detail=err.message)
 
     elif reqname == "places:resolve":
         # The suggestion the user picked: one Place Details call for that place only.
         try:
             place = await run_in_threadpool(resolve_place, str(data.get("place_id") or data.get("placeId") or ""))
-        except MapSearchUnavailable:
-            raise HTTPException(status_code=503, detail=MAP_SEARCH_UNAVAILABLE_MESSAGE)
+        except MapSearchUnavailable as err:
+            raise HTTPException(status_code=503, detail=err.message)
         if not place:
             raise HTTPException(status_code=404, detail="Place not found.")
         return place
@@ -1645,6 +1725,8 @@ async def websocket_tour_app_endpoint(websocket: WebSocket):
                 # Login is limited per network so it can't be used to guess passwords.
                 subject = client_ip if bucket == "login" or not user_id else user_id
                 await check_ws_rate_limit(bucket, subject, limit)
+                if action == "trips:create" and user_id:
+                    await check_ws_rate_limit("ai_trip_day", user_id, _env_int("TRIPS_PER_USER_PER_DAY", 10), 86_400)
 
                 result = await process_ws_action(action, payload, db, websocket, session=session, guest_key=guest_key)
                 response_frame = {
@@ -1725,8 +1807,8 @@ def search_user_location(query: str = ""):
     log_event("🔍 GET /api/user/location/search")  # no query text in logs
     try:
         return search_places(query)
-    except MapSearchUnavailable:
-        raise HTTPException(status_code=503, detail=MAP_SEARCH_UNAVAILABLE_MESSAGE)
+    except MapSearchUnavailable as err:
+        raise HTTPException(status_code=503, detail=err.message)
 
 # ── PLACES & GEOCODING ENDPOINTS ──
 
@@ -1815,8 +1897,8 @@ def search_destinations(q: str = ""):
     log_event("🔍 GET /api/places/search")  # no query text in logs
     try:
         return search_places(q)
-    except MapSearchUnavailable:
-        raise HTTPException(status_code=503, detail=MAP_SEARCH_UNAVAILABLE_MESSAGE)
+    except MapSearchUnavailable as err:
+        raise HTTPException(status_code=503, detail=err.message)
 
 @app.get("/api/places/nearby", dependencies=[Depends(places_limiter)])
 async def get_nearby_places(
@@ -2652,8 +2734,8 @@ def get_tour_guide_history(
         clean_trip_id = str(trip_id).strip()
     return fetch_chat_history(user_id=current_user.id, trip_id=clean_trip_id, limit=limit, db=db)
 
-@app.post("/trips", status_code=status.HTTP_201_CREATED, dependencies=[Depends(ai_limiter)])
-@app.post("/api/trips", status_code=status.HTTP_201_CREATED, dependencies=[Depends(ai_limiter)])
+@app.post("/trips", status_code=status.HTTP_201_CREATED, dependencies=[Depends(ai_limiter), Depends(trip_daily_limiter)])
+@app.post("/api/trips", status_code=status.HTTP_201_CREATED, dependencies=[Depends(ai_limiter), Depends(trip_daily_limiter)])
 def create_trip(
     trip_data: dict,
     request: Request,

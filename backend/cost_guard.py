@@ -400,7 +400,22 @@ def get_guard() -> CostGuard:
         return _guard
 
 
+KEY_NOT_SET = (
+    "OpenAI key not set (OPENAI_API_KEY): the travel chat needs it. Add it to .env and restart. "
+    "If you are in immediate danger, contact local emergency services directly."
+)
+
+
+def _classifier_key_missing() -> bool:
+    """The default classifiers call OpenAI / Gemini: with neither key set, say so (still refused: fail closed)."""
+    if os.getenv("COST_GUARD_BACKEND", "openai").strip().lower() == "semantic":
+        return False
+    return not any((os.getenv(k) or "").strip() for k in ("OPENAI_API_KEY", "GEMINI_API_KEY"))
+
+
 def evaluate_cost_guards(query: str) -> tuple[bool, str, str]:
+    if _classifier_key_missing():
+        return False, "KEY_NOT_SET", KEY_NOT_SET
     try:
         decision = get_guard().evaluate(query)
     except Exception as exc:

@@ -8,6 +8,9 @@ import logging
 # Ensure backend root is in module search path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import demo  # noqa: E402  placeholder values from .env.example count as not set
+demo.clear_placeholder_values()
+
 import models_db
 import models_trip
 from redis_client import redis_conn
@@ -39,6 +42,11 @@ def start_worker():
 
     while running:
         try:
+            # Liveness for the Docker healthcheck (docker-compose.yml): refreshed every loop, gone 30 s after a hang.
+            try:
+                redis_conn.set("cruiser:worker:heartbeat", "1", ex=30)
+            except Exception:
+                pass
             # Let Redis return from an idle poll before the client read times out.
             item = redis_conn.brpop(TASK_QUEUE_KEY, timeout=2)
             if not item:

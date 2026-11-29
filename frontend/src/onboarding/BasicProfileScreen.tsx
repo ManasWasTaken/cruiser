@@ -8,7 +8,7 @@ interface BasicProfileProps {
 
 export const BasicProfileScreen: React.FC<BasicProfileProps> = ({ onNext }) => {
   const { userProfile, updateOnboarding } = useAuth();
-  const [firstName, setFirstName] = useState(userProfile?.firstName || 'Roshan');
+  const [firstName, setFirstName] = useState(userProfile?.firstName || '');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

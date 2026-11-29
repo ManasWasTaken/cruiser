@@ -233,8 +233,8 @@ check("flag off: notify_request never sends an 'off' request", M.notify_request(
 with database.SessionLocal() as db:
     pub = BF._public(db.query(R).filter(R.request_no == no8).first())
 check("flag off: the old wording, the test note, no notify line", BF.saved_text(pub, "hi") ==
-      f"Aapki request save ho gayi hai: {no8}. Abhi ye test hai, partner ko nahi bheji gayi." and pub["notify"] == "off"
-      and "notifyText" not in pub and BF.test_note("hi") == "Test version: kuch bheja nahi jayega")
+      f"Aapki request save ho gayi hai: {no8}. Email abhi configure nahi hai, isliye partner ko nahi bheji gayi." and pub["notify"] == "off"
+      and "notifyText" not in pub and BF.test_note("hi") == "Email abhi configure nahi hai: request sirf save hogi, bheji nahi jayegi")
 
 # the whole flow through booking_flow.answer: flag off -> no thread; flag on -> one thread
 starts = []

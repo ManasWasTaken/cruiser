@@ -49,7 +49,8 @@ ADULT_AGE = 18
 MAX_TRAVELLERS = 20
 CHANGE_PARTS = ["services", "flight", "train", "hotel", "travellers", "phone"]
 
-TEST_NOTE = {"hi": "Test version: kuch bheja nahi jayega", "en": "Test version: nothing will be sent"}
+TEST_NOTE = {"hi": "Email abhi configure nahi hai: request sirf save hogi, bheji nahi jayegi",
+             "en": "Email is not configured yet: the request is only saved, not sent"}
 CONSENT = {"hi": "Ye details hamare booking partner ko bheji jayengi.", "en": "These details will be sent to our booking partner."}
 DONE = {"hi": "Abhi ye test hai. Kuch bheja nahi gaya.", "en": "This is a test for now. Nothing was sent.", "bn": "এখন এটা পরীক্ষামূলক। কিছু পাঠানো হয়নি।"}
 CANCELLED = {"hi": "Theek hai.", "en": "Okay.", "bn": "ঠিক আছে।"}
@@ -963,8 +964,8 @@ def view(s: BookingState, lang: str = "hi", error: Optional[str] = None) -> Dict
 
 # ---------------- stage 3: the confirmed request (booking_requests)
 
-SAVED = {"hi": "Aapki request save ho gayi hai: {no}. Abhi ye test hai, partner ko nahi bheji gayi.",
-         "en": "Your request is saved: {no}. This is a test for now; it was not sent to the partner.", "bn": "আপনার অনুরোধ সেভ হয়েছে: {no}। এখন এটা পরীক্ষামূলক, পার্টনারের কাছে পাঠানো হয়নি।"}
+SAVED = {"hi": "Aapki request save ho gayi hai: {no}. Email abhi configure nahi hai, isliye partner ko nahi bheji gayi.",
+         "en": "Your request is saved: {no}. Email is not configured yet, so it was not sent to the partner.", "bn": "আপনার অনুরোধ সেভ হয়েছে: {no}। ইমেল এখনও কনফিগার করা হয়নি, তাই পার্টনারের কাছে পাঠানো হয়নি।"}
 # Stage 4 (BOOKING_NOTIFY_ENABLED=true): the wording follows notify_status; "bhej di gayi hai" only once really sent.
 SENDING = {"hi": "Aapki request save ho gayi hai: {no}. Partner ko bhej rahe hain.",
            "en": "Your request is saved: {no}. We are sending it to the partner.", "bn": "আপনার অনুরোধ সেভ হয়েছে: {no}। পার্টনারের কাছে পাঠাচ্ছি।"}

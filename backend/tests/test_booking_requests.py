@@ -189,7 +189,7 @@ try:
           and row.created_at is not None and row.updated_at is not None)
     check("confirm: the Redis state is deleted", not redis_conn.exists(key(uid_a, T1)))
     check("screen reply (notify off): saved, test, NOT sent", v.get("finished") and v["message"] ==
-          "Aapki request save ho gayi hai: BR-1001. Abhi ye test hai, partner ko nahi bheji gayi." and v["request"]["requestNo"] == "BR-1001")
+          "Aapki request save ho gayi hai: BR-1001. Email abhi configure nahi hai, isliye partner ko nahi bheji gayi." and v["request"]["requestNo"] == "BR-1001")
 
     # ---------------- a second confirmation returns the same request
     s_again = BF.BookingState(trip_id=T1, adults=1, children=0, services=["train"], answers={}, phone="9123456789",

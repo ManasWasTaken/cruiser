@@ -4,13 +4,16 @@
  * TO CHANGE THE BACKEND URL:
  * Update VITE_API_URL, VITE_API_BASE_URL and VITE_WS_URL in `.env`, and
  * `DEFAULT_BACKEND_URL` below (used when the env vars are missing).
- * Test mode: everything runs on http://localhost:8000.
+ * Local dev: the backend runs on http://localhost:8000.
+ * Docker (docker-compose.yml): VITE_API_BASE_URL=same-origin, so the API and WebSockets use the address the page
+ * was opened from (the proxy sends /api and /ws to the backend). One build works on any host.
  */
 
 import axios from 'axios';
 import { isAuthEndpoint, notifySessionExpired } from '../auth/sessionExpiry';
 
-export const DEFAULT_BACKEND_URL = 'http://localhost:80';
+export const DEFAULT_BACKEND_URL = 'http://localhost:8000';
+const SAME_ORIGIN = 'same-origin';
 
 /**
  * Returns the active HTTP/HTTPS API base URL.
@@ -20,6 +23,9 @@ export const DEFAULT_BACKEND_URL = 'http://localhost:80';
  */
 export const getApiBaseUrl = (): string => {
   const envUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL;
+  if (envUrl && envUrl.trim() === SAME_ORIGIN && typeof window !== 'undefined') {
+    return window.location.origin.replace(/\/$/, '');
+  }
   if (envUrl && envUrl.trim().length > 0) {
     return envUrl.trim().replace(/\/$/, '');
   }
@@ -34,7 +40,7 @@ export const getWsBaseUrl = (endpointPath: string = '/ws/app'): string => {
   const envWsUrl = import.meta.env.VITE_WS_URL || import.meta.env.VITE_WS_BASE_URL;
   let baseWs = '';
 
-  if (envWsUrl && envWsUrl.trim().length > 0) {
+  if (envWsUrl && envWsUrl.trim().length > 0 && envWsUrl.trim() !== SAME_ORIGIN) {
     baseWs = envWsUrl.trim().replace(/\/ws\/?$/, '').replace(/\/$/, '');
   } else {
     const apiBase = getApiBaseUrl();
