@@ -1,0 +1,38 @@
+{
+  "name": "tour-guide",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "test": "node tests/activeTrip.test.mjs && node tests/tripArea.test.mjs && node tests/mapLogic.test.mjs && node tests/deviceLocation.test.mjs && node tests/budgetStrip.test.mjs && node tests/voiceUiActions.test.mjs && node tests/guideStream.test.mjs && node tests/guidePlaceCards.test.mjs && node tests/imageSources.test.mjs && node tests/originName.test.mjs && node tests/bookingLogic.test.mjs && node tests/placeVerify.test.mjs && node tests/tripPurpose.test.mjs && node tests/wizardState.test.mjs && node tests/voiceLanguage.test.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@googlemaps/js-api-loader": "^2.1.3",
+    "@googlemaps/markerclusterer": "^2.6.2",
+    "@reduxjs/toolkit": "^2.13.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/canvas-confetti": "^1.9.0",
+    "axios": "^1.20.0",
+    "canvas-confetti": "^1.9.4",
+    "lucide-react": "^1.31.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-redux": "^9.3.0",
+    "react-router-dom": "^7.18.3",
+    "tailwindcss": "^4.3.3"
+  },
+  "devDependencies": {
+    "@types/google.maps": "^3.67.0",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.4",
+    "oxlint": "^1.75.0",
+    "typescript": "~6.0.2",
+    "vite": "^8.2.0"
+  }
+}

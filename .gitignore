@@ -1,0 +1,91 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+.env.production
+*.env
+backend/.env
+!backend/.env.example
+backend/keys/*.json
+!backend/keys/.gitkeep
+
+# Dependencies
+node_modules
+backend/venv/
+backend/__pycache__/
+*.pyc
+
+# Build outputs
+dist
+dist-ssr
+build
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+brain/
+scratch/
+Agent.md
+
+# Local AI coding instructions and configuration
+AGENTS.md
+AGENTS.override.md
+/.agents/
+/.codex/
+/CLAUDE.md
+/setup-voyageai-codex.sh
+
+# Voice test recordings, local only
+test_audio_folder/
+backend/logs/
+
+# Redis persistence snapshots (runtime artifact)
+dump.rdb
+*.rdb
+
+# Local architecture notes (not committed)
+ARCHITECTURE_AND_FLOWS.md
+
+#opencode
+opencode.exe
+opencode.json
+# Claude Code local config
+/.claude/
+
+# Local tool output, databases and caches
+prompt_lab_runs/
+*.db
+*.sqlite
+*.sqlite3
+.venv/
+.pytest_cache/
+.mypy_cache/
+frontend/.vite/
+coverage/
+*.tsbuildinfo
+Thumbs.db
+
+# Keys and credentials
+*.pem
+*.key
+*.p12
+credentials*.json
+
+# Local AI tool config
+.claudeignore
