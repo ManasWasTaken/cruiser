@@ -33,7 +33,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 
 class RouteUnavailable(Exception):
-    """Google quota reached or the key is paused: say "Route abhi available nahi hai"."""
+    """Google quota reached or the key is paused: say "Route unavailable"."""
 
 
 class RouteNotFound(Exception):

@@ -405,7 +405,7 @@ export const ItineraryView: React.FC = () => {
       {/* Budget · Planned · Spent (voice changes refresh it) */}
       <TripBudgetStrip />
 
-      {/* Booking stage 2: "Train, flight ya hotel book karwana hai?" once the plan is ready (questions only) */}
+      {/* Booking stage 2: "Would you like to book a train, flight or hotel?" once the plan is ready (questions only) */}
       {currentTrip && <BookingOfferCard key={currentTrip.id} trip={currentTrip} />}
 
       {/* Main Trip Banner */}

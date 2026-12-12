@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useDiningKey } from '../../features/trip/useDiningKey';
 import { useTrip } from '../../features/trip/TripContext';
 import { useNavigation } from '../../context/NavigationContext';
 import {
@@ -8,7 +9,7 @@ import {
 } from 'lucide-react';
 import { MarkerClusterer, SuperClusterAlgorithm } from '@googlemaps/markerclusterer';
 import './mapView.css';
-import { getApiBaseUrl, DEFAULT_HEADERS } from '../../config/apiConfig';
+import { getApiBaseUrl, DEFAULT_HEADERS, fetchWithAuth } from '../../config/apiConfig';
 import { useAudioGuide } from '../../hooks/useAudioGuide';
 import { AddToItineraryModal } from '../itinerary/AddToItineraryModal';
 import { usePlaceItineraryAdd } from '../itinerary/usePlaceItineraryAdd';
@@ -61,6 +62,7 @@ export interface PlaceItem {
   distanceMeters?: number;
   address?: string;
   rating?: number;
+  checkMenu?: boolean;
   price_approx?: string;
   description?: string;
   /** mock / sample data: never routed */
@@ -89,6 +91,7 @@ const prefersReducedMotion = () =>
 export const MapView: React.FC<{ tools?: React.ReactNode }> = ({ tools }) => {
   const { userLocation, isFollowMode, setIsFollowMode } = useApp();
   const { currentTrip } = useTrip();
+  const dietKey = useDiningKey(currentTrip);
   const { mapFocusTarget, setMapFocusTarget, navigateToExplore } = useNavigation();
   const navigate = useNavigate();
   const { theme } = useTheme();
@@ -262,15 +265,16 @@ export const MapView: React.FC<{ tools?: React.ReactNode }> = ({ tools }) => {
   // Fetch ALL nearby POIs once per location anchor (never on category filter click!)
   const fetchMapPlaces = useCallback(async (
     centerLat: number,
-    centerLng: number
+    centerLng: number,
+    signal: AbortSignal
   ) => {
     setIsLoadingPlaces(true);
     try {
       const baseUrl = getApiBaseUrl();
       // Fetch all nearby POIs in one call so category filtering is completely client-side
-      const url = `${baseUrl}/api/places/nearby?lat=${centerLat}&lng=${centerLng}&radius=5000&limit=40`;
+      const url = `${baseUrl}/api/places/nearby?lat=${centerLat}&lng=${centerLng}&radius=5000&limit=40&trip_id=${encodeURIComponent(currentTrip?.id || "")}`;
 
-      const res = await fetch(url, { headers: DEFAULT_HEADERS });
+      const res = await fetchWithAuth(url, { signal });
 
       if (res.ok) {
         const data = await res.json();
@@ -293,31 +297,35 @@ export const MapView: React.FC<{ tools?: React.ReactNode }> = ({ tools }) => {
               distanceMeters: p.distance_meters || p.distanceMeters || Math.round(calculateDistance(centerLat, centerLng, p.latitude, p.longitude)),
               // Only real values from the place search; nothing invented.
               address: p.address || '',
+              checkMenu: p.checkMenu === true,
               rating: typeof p.rating === 'number' ? p.rating : undefined,
               price_approx: p.price_approx || undefined,
               description: p.description || undefined,
               isMock: Boolean(p.is_mock || p._isMock),
             };
           });
-          setAllPlaces(fetchedPlaces);
+          if (!signal.aborted) setAllPlaces(fetchedPlaces);
           return;
         }
       }
     } catch (err) {
+      if (signal.aborted) return;
       console.warn('[MAP] Failed to fetch nearby POIs:', err);
     } finally {
-      setIsLoadingPlaces(false);
+      if (!signal.aborted) setIsLoadingPlaces(false);
     }
 
-    setAllPlaces([]);
-  }, []);
+    if (!signal.aborted) setAllPlaces([]);
+  }, [currentTrip?.id]);
 
   // Initial load: Only fetches when coordinates anchor changes
   useEffect(() => {
     if (!activeCoords) return;
     const [lat, lng] = activeCoords;
-    fetchMapPlaces(lat, lng);
-  }, [activeCoords, fetchMapPlaces]);
+    const controller = new AbortController();
+    fetchMapPlaces(lat, lng, controller.signal);
+    return () => controller.abort();
+  }, [activeCoords, fetchMapPlaces, dietKey]);
 
   // ── GOOGLE MAP: create (again on a theme switch, keeping the view) and clean up ──
   useEffect(() => {
@@ -604,11 +612,7 @@ export const MapView: React.FC<{ tools?: React.ReactNode }> = ({ tools }) => {
     return basePlaces.filter(p => (p.canonicalCategory || getCanonicalCategory(p.category, p.name)) === activeCategory);
   }, [basePlaces, activeCategory]);
 
-  // Nearest-first order for the scrollable card row
-  const sortedPlaces = useMemo(() => {
-    return [...filteredPlaces].sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity));
-  }, [filteredPlaces]);
-
+  // Both nearby results and voice pins arrive in display order, including dietary matches.
   // Selects a place from a card tap, and flies the map to it
   const focusPlace = useCallback((place: PlaceItem) => {
     setSelectedPlace(place);
@@ -720,6 +724,7 @@ export const MapView: React.FC<{ tools?: React.ReactNode }> = ({ tools }) => {
           longitude: p.lng,
           address: p.address || '',
           rating: p.rating,
+          checkMenu: p.checkMenu,
           ...(here ? { distanceMeters: Math.round(calculateDistance(here[0], here[1], p.lat, p.lng)) } : {}),
         };
       });
@@ -847,7 +852,7 @@ export const MapView: React.FC<{ tools?: React.ReactNode }> = ({ tools }) => {
       clearRouteLine();
       setRoute({
         placeId: place.id, status: 'error',
-        message: err instanceof RouteError && err.status === 503 ? err.message : 'Route abhi available nahi hai.',
+        message: err instanceof RouteError && err.status === 503 ? err.message : 'Route unavailable.',
       });
     }
   }, [clearRouteLine, drawRoute, setIsFollowMode]);
@@ -885,10 +890,10 @@ export const MapView: React.FC<{ tools?: React.ReactNode }> = ({ tools }) => {
     );
     // No Google call: near, far, or no usable location
     if (plan.kind !== 'route') {
-      const msg = plan.kind === 'here' ? 'Aap yahin hain'
-        : plan.kind === 'far' ? `Aap is jagah se door hain (${farKm(plan.straightM)})`
+      const msg = plan.kind === 'here' ? 'You’re here'
+        : plan.kind === 'far' ? `This place is far away (${farKm(plan.straightM)})`
         : plan.kind === 'poor' ? `${formatStraightLine(plan.straightM)} (straight-line)`
-        : 'Location chahiye';
+        : 'Location required';
       return (
         <div className="space-y-1 pt-1 border-t border-gray-100 dark:border-zinc-800">
           {fromLine}
@@ -953,7 +958,7 @@ export const MapView: React.FC<{ tools?: React.ReactNode }> = ({ tools }) => {
             </p>
           )}
           {mine.status === 'needs_location' && (
-            <p className="text-[color:var(--color-text-secondary)]">Location chahiye: location on kijiye.</p>
+            <p className="text-[color:var(--color-text-secondary)]">Turn on location services to see directions.</p>
           )}
         </div>
       </div>
@@ -1001,6 +1006,12 @@ export const MapView: React.FC<{ tools?: React.ReactNode }> = ({ tools }) => {
                     <p className="text-xs text-gray-500 dark:text-zinc-400 truncate">
                       {place.address}
                     </p>
+                    {place.canonicalCategory === 'food' && (
+                      <div className="flex flex-wrap gap-x-2 text-xs text-(--color-text-secondary)">
+                        {place.rating != null && <span>★ {place.rating}</span>}
+                        {place.checkMenu && <span>Diet unconfirmed · Check menu</span>}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
@@ -1364,12 +1375,12 @@ export const MapView: React.FC<{ tools?: React.ReactNode }> = ({ tools }) => {
             )}
           </div>
         </div>
-      ) : sortedPlaces.length > 0 ? (
+      ) : filteredPlaces.length > 0 ? (
         <div
           ref={cardScrollRef}
           className="map-places-overlay absolute inset-x-0 z-[500] flex gap-3 px-3 pb-1 snap-x snap-mandatory pointer-events-auto animate-slideUp"
         >
-          {sortedPlaces.map((place) => {
+          {filteredPlaces.map((place) => {
             const isSelected = selectedPlace?.id === place.id;
             return (
               <div

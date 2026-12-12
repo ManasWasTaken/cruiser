@@ -278,7 +278,7 @@ export const TourGuidePage: React.FC<{ micSlotRef?: React.Ref<HTMLDivElement> }>
         {
           id: `err_${Date.now()}`,
           role: 'assistant',
-          content: "Connection thoda unstable hai dost. Ek baar query dobara bhej kar dekho!",
+          content: "Connection lost. Please send your question again.",
           metadata: {
             chips: ["Retry now", "Check connection"],
             error: "LLM_FAILURE",

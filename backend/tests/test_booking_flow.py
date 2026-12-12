@@ -211,7 +211,7 @@ check("choices: airline", [C("flight_airline", x) for x in ("jo sasta mile", "In
 combos = [list(c) for n in (1, 2, 3) for c in itertools.combinations(BF.SERVICES, n)]
 for combo in combos:
     v = wsd("booking:start", T1)
-    ok = v.get("question") == "services" and v["progress"]["label"] == "1 of %d" % 4 and v["testNote"].startswith("Email abhi configure nahi hai")
+    ok = v.get("question") == "services" and v["progress"]["label"] == "1 of %d" % 4 and v["testNote"].startswith("Email is not configured")
     v = ans(T1, combo)
     asked = []
     while v.get("kind") == "choice":
@@ -225,11 +225,11 @@ for combo in combos:
     v = ans(T1, "+91 98765 43210")
     ok = ok and v["question"] == "phone_ok" and "9 8 7 6 5, 4 3 2 1 0" in v["prompt"]
     v = ans(T1, "yes")
-    ok = ok and v["question"] == "review" and v["consent"] == "Ye details hamare booking partner ko bheji jayengi."
+    ok = ok and v["question"] == "review" and v["consent"] == BF.CONSENT["en"]
     ok = ok and any(line["part"] == "traveller:0" and line["text"] == "Asha Ak (34)" for line in v["summary"])
     ok = ok and not any("bujurg" in line["text"].lower() or "elderly" in line["text"].lower() for line in v["summary"])
     v = ans(T1, "yes")
-    ok = ok and v.get("finished") and re.fullmatch(r"Aapki request save ho gayi hai: BR-\d+\. Email abhi configure nahi hai, isliye partner ko nahi bheji gayi\.", v["message"])         and v["request"]["status"] == "new" and not redis_conn.exists(key(uid_a, T1))
+    ok = ok and v.get("finished") and re.fullmatch(r"Your request is saved: BR-\d+\. Email is not configured yet, so it was not sent to the partner\.", v["message"])         and v["request"]["status"] == "new" and not redis_conn.exists(key(uid_a, T1))
     check(f"screen: {'+'.join(combo)} -> only its questions, 'any' accepted, review, test message, state deleted", ok, asked)
 
 # invalid answers + confirm-once ages + read-back no + change one part
@@ -254,7 +254,7 @@ for bad in ("abc", "111", "-1", "3.5"):
     v = ans(T2, bad)
     check(f"screen: age {bad!r} refused", v["errorCode"] == "age_invalid")
 v = ans(T2, "10")
-check("screen: adult aged 10 -> asked to confirm", v["question"] == "t0_age_confirm" and "bade yatri" in v["prompt"])
+check("screen: adult aged 10 -> asked to confirm", v["question"] == "t0_age_confirm" and "adult" in v["prompt"])
 v = ans(T2, "no")
 check("screen: 'no' asks the age again", v["question"] == "t0_age")
 v = ans(T2, "40")
@@ -262,7 +262,7 @@ v = ans(T2, "Priya")
 v = ans(T2, "38")
 v = ans(T2, "Aryan")
 v = ans(T2, "25")
-check("screen: child aged 25 -> asked to confirm", v["question"] == "t2_age_confirm" and "bachche" in v["prompt"])
+check("screen: child aged 25 -> asked to confirm", v["question"] == "t2_age_confirm" and "child" in v["prompt"])
 v = ans(T2, "yes")
 check("screen: 'yes' keeps 25 and moves on", v["question"] == "phone")
 for bad in ("98765abc10", "987654321", "5876543210"):
@@ -551,14 +551,14 @@ for val in ("any", "1"):
     v = ans(T1, val)
 v = ans(T1, "রাহুল")
 check("screen: a Bengali name -> 'Naam English ya Hindi mein likhiye.', not stored", v["errorCode"] == "name_script"
-      and v["error"] == "Naam English ya Hindi mein likhiye." and v["question"] == "t0_name")
+      and v["error"] == "Please write the name in English or Hindi." and v["question"] == "t0_name")
 v = ans(T1, "ராகுல்")
 check("screen: a Tamil name -> the same message", v["errorCode"] == "name_script")
 v = ans(T1, "Rahul Kumar")
 check("screen: a Latin name accepted", v["question"] == "t0_age")
 v = wsd("booking:back", T1)
 v = ans(T1, "राहुल कुमार")
-check("screen: a Devanagari name accepted", v["question"] == "t0_age" and v.get("prompt") == "राहुल कुमार ki umar?")
+check("screen: a Devanagari name accepted", v["question"] == "t0_age" and v.get("prompt") == "How old is राहुल कुमार?")
 for val in ("34", "9876543210", "yes"):
     v = ans(T1, val)
 v = ans(T1, "change:traveller:0")
@@ -670,8 +670,9 @@ v = wsd("booking:start", T1, services=["hotel"])
 for val in ("any", "1", "Dadaji Sharma", "75", "9876543210", "yes"):
     v = ans(T1, val)
 hl = next(l for l in v["summary"] if l["part"] == "hotel")
-check("screen review: the note under the hotel summary, also in the partner notes", hl.get("note") == NOTE1
-      and v.get("partnerNotes") == [NOTE1] and "Bujurg" not in hl["text"])
+screen_note = "Travellers aged 60 or over: 1. Please look for a ground-floor room or lift access."
+check("screen review: the note under the hotel summary, also in the partner notes", hl.get("note") == screen_note
+      and v.get("partnerNotes") == [screen_note] and "Bujurg" not in hl["text"])
 v = ans(T1, "yes")
 flog = log_buf.getvalue()
 check("logs: the note, names and ages are not logged (a count only)", "older_travellers=1" in flog
@@ -693,8 +694,8 @@ with mock.patch.object(openai_client, "chat_tools", fake):
     r = say("book karwana hai", CV)
     check("voice start: the reply opens the booking screen, then refreshes it", r.ui_actions == [NAV, {"type": "refresh", "what": "booking"}])
     card = wsd("booking:get", T2)["card"]
-    check("card: all '-' at the start, services marked current, 'Ab: kya book karna hai'",
-          card["now"] == "Ab: kya book karna hai" and [r_["key"] for r_ in card["rows"] if r_["current"]] == ["services"]
+    check("card: all '-' at the start, services marked current, 'Now: what to book'",
+          card["now"] == "Now: what to book" and [r_["key"] for r_ in card["rows"] if r_["current"]] == ["services"]
           and all(r_["value"] == "-" for r_ in card["rows"]), card)
     r = say("train aur hotel", CV)
     check("voice: the reply to the services answer opens the screen too", NAV in r.ui_actions)
@@ -703,12 +704,12 @@ with mock.patch.object(openai_client, "chat_tools", fake):
     check("card: the services filled in; one row per field of the chosen services, travellers and phone",
           rows["services"]["value"] == "Train, Hotel" and list(rows) == ["services", "train_class", "train_time", "train_tatkal",
           "hotel_type", "hotel_rooms", "traveller:0", "traveller:1", "traveller:2", "phone"]
-          and rows["train_class"]["current"] and card["now"] == "Ab: train ki class", list(rows))
+          and rows["train_class"]["current"] and card["now"] == "Now: train class", list(rows))
     r = say("2AC", CV)
     check("voice: later answers don't navigate", NAV not in r.ui_actions and r.ui_actions == [{"type": "refresh", "what": "booking"}])
     check("card: a voice answer fills its field", {r_["key"]: r_["value"] for r_ in wsd("booking:get", T2)["card"]["rows"]}["train_class"] == "2AC")
     v = ans(T2, "evening")
-    check("card: a tap answer fills its field", {r_["key"]: r_["value"] for r_ in v["card"]["rows"]}["train_time"] == "Shaam")
+    check("card: a tap answer fills its field", {r_["key"]: r_["value"] for r_ in v["card"]["rows"]}["train_time"] == "Evening")
     say("haan", CV)
     r = say("फ्री स्टार", CV)
     check("free star: 'फ्री स्टार' at the hotel type -> 3-star", BF.load(redis_conn, uid_a, T2).answers.get("hotel_type") == "3star"
@@ -726,7 +727,7 @@ with mock.patch.object(openai_client, "chat_tools", fake):
     r = say("tees, tees saal", CV)
     check("two ages: the same number twice is accepted", BF.load(redis_conn, uid_a, T2).travellers[1]["age"] == 30, r.reply_text)
     rows = {r_["key"]: r_["value"] for r_ in wsd("booking:get", T2)["card"]["rows"]}
-    check("card: travellers as 'name, age saal', the next one '-'", rows["traveller:0"] == "Ramesh, 75 saal" and rows["traveller:1"] == "Priya, 30 saal"
+    check("card: travellers as 'name, age', the next one '-'", rows["traveller:0"] == "Ramesh, 75" and rows["traveller:1"] == "Priya, 30"
           and rows["traveller:2"] == "-", rows)
     r = say("kuch aur baat", "conv_elsewhere")
     r = say("booking jaari rakho", "conv_elsewhere")
@@ -794,7 +795,7 @@ with mock.patch.object(openai_client, "chat_tools", fake):
     g = wsd("booking:get", T2)
     check("review screen: 'Airline: IndiGo'", any("Airline: IndiGo" in x["text"] for x in g["summary"]), g.get("summary"))
     rows = {r_["key"]: r_["value"] for r_ in g["card"]["rows"]}
-    check("card: corrected names shown", rows["traveller:0"] == "Mahesh, 40 saal" and rows["traveller:1"] == "रोशन झा, 25 saal", rows)
+    check("card: corrected names shown", rows["traveller:0"] == "Mahesh, 40" and rows["traveller:1"] == "रोशन झा, 25", rows)
     BF.cancel(redis_conn, uid_a, T2)
 
     check("correction phrases (unit)", [ (V.name_fix(t, "age") or {}).get("name") for t in (

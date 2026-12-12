@@ -133,7 +133,7 @@ RULES:
    - crowd or timing predictions (busy hours, best time to go)
    - delivery apps, or any brand, app or website that is not in the block
    - medical advice of any kind, including about medicines
-6. 2-3 short sentences in the language of the traveler's query (Hindi, Hinglish or English): the nearest one or two
+6. 2-3 short sentences in English: the nearest one or two
    places with their distance and open status. Add nothing after that.
 7. Plain sentences only: no coordinates, no lists, no suggestions for a next question, no <<<CHIPS>>> or <<<CARD>>>,
    no markdown, no code blocks (```).
@@ -150,6 +150,8 @@ EMERGENCY RULES (this turn):
 
 
 def places_system_prompt(category: str) -> str:
+    if category in ("restaurant", "cafe"):
+        return PLACES_SYSTEM_PROMPT.replace("the nearest one or two", "the first one or two in the supplied order")
     return PLACES_SYSTEM_PROMPT + (EMERGENCY_PLACES_RULES if category == "hospital" else "")
 
 
@@ -324,32 +326,12 @@ def place_chips(found: Dict[str, Any]) -> List[str]:
 
 # ------------------------------------------------------------------ the answer straight from the data
 
-_HINGLISH_RE = re.compile(r"\b(hai|hain|kahan|kaha|kahaan|paas|mujhe|mere|mera|meri|batao|bataiye|chahiye|koi|ke|ki|ka|"
-                          r"dikhao|sabse|nazdeek|yahan|milega|milegi|khula|bulao)\b", re.IGNORECASE)
-
-
-def reply_lang(message: str) -> str:
-    if re.search(r"[\u0900-\u097F]", message or ""):
-        return "hi"
-    return "hinglish" if _HINGLISH_RE.search(message or "") else "en"
-
-
-_FACTS = {
-    "hi": ("{n}, {d} दूर", {True: "अभी खुला है", False: "अभी बंद है", None: "खुलने का समय उपलब्ध नहीं है"}, "; ", "।", "दूसरा विकल्प: "),
-    "hinglish": ("{n}, {d} door", {True: "abhi khula hai", False: "abhi band hai", None: "hours available nahi hain"}, "; ", ".",
-                 "Doosra option: "),
-    "en": ("{n}, {d} away", {True: "open now", False: "closed now", None: "hours not available"}, "; ", ".", "Another option: "),
-}
-_SHOP_NOTE = {"hi": " (मेडिकल शॉप)", "hinglish": " (medical shop)", "en": " (medical shop)"}
-
-
 def facts_reply(found: Dict[str, Any], message: str = "") -> str:
     """The first two places: name, distance, open status. '' without places."""
-    lang = reply_lang(message)
-    pattern, opens, sep, end, second = _FACTS[lang]
+    status = {True: "open now", False: "closed now", None: "hours not available"}
     out = []
     for i, p in enumerate((found.get("places") or [])[:2]):
-        name = p["name"] + (_SHOP_NOTE[lang] if p.get("_shop") else "")
-        out.append((second if i else "") + pattern.format(n=name, d=fmt_distance(p.get("distance_m")))
-                   + sep + opens[p.get("open_now")] + end)
+        name = p["name"] + (" (medical shop)" if p.get("_shop") else "")
+        prefix = "Another option: " if i else ""
+        out.append(f"{prefix}{name}, {fmt_distance(p.get('distance_m'))} away; {status[p.get('open_now')]}.")
     return " ".join(out)

@@ -94,11 +94,11 @@ check("sentences: 'Dr.', initials, 'St.' and 1.3 don't end one", split == (["Dr.
 # ---------------------------------------------------------------- 3. everything dropped -> the plain facts
 out, n = gp.clean_places_text("SMS Hospital has the best treatment.", HOSP, "sabse paas hospital kahan hai?")
 check("hospital: facts instead, first place with distance and one more", n == 1 and out
-      == "SMS Hospital, 1.3 km door; abhi khula hai. Doosra option: City Care Hospital, 450 m door; hours available nahi hain.", out)
+      == "SMS Hospital, 1.3 km away; open now. Another option: City Care Hospital, 450 m away; hours not available.", out)
 out, _ = gp.clean_places_text("SMS Hospital is the best. City Care Hospital is 450 m away.", HOSP, "nearest hospital")
 check("hospital: the nearest open one is never lost", out.startswith("SMS Hospital, 1.3 km away; open now."), out)
 out, _ = gp.clean_places_text("एक बढ़िया कैफे है।", CAFES, "पास में कैफे कहाँ है")
-check("Hindi question -> Hindi facts", out.startswith("Jaipur Vista Cafe, 66 m दूर; अभी खुला है।"), out)
+check("Hindi question -> English facts", out.startswith("Jaipur Vista Cafe, 66 m away; open now."), out)
 check("facts never hold a rating, price or phone", not any(w in gp.facts_reply(CAFES, "x") for w in ("4.8", "0141", "₹")))
 
 # ---------------------------------------------------------------- 4. streaming: the same check, sentence by sentence
@@ -123,7 +123,7 @@ for needle in ("ONLY these facts from the block: name, distance, open status, ra
                "Mention a rating only if its review count is >= 20", "price, or words like premium, cheap, luxury",
                "quality: best, good treatment, tasty", "crowd or timing predictions",
                "delivery apps, or any brand, app or website that is not in the block", "medical advice",
-               "2-3 short sentences in the language of the traveler's query", "Name ONLY places listed in the VERIFIED PLACES block",
+               "2-3 short sentences in English", "Name ONLY places listed in the VERIFIED PLACES block",
                "the nearest open hospital) by name and distance", "at most one more option",
                "No delivery apps, no treatment claims, no advice about medicines"):
     check(f"prompt says: {needle[:50]}", needle in flat)
@@ -241,7 +241,7 @@ def stream(msg, answers, text):
 BAD = ("SMS Hospital 1.3 km door hai aur abhi khula hai. Yahan achha treatment milta hai. Dawai Blinkit se mangwa lijiye."
        "<<<CHIPS:[\"Quick Delivery\"]>>>")
 H2 = [pl("City Care Hospital", 450, None), pl("SMS Hospital", 1300, True, 5.0, 2), pl("Keshav Medical Hall", 80, True, primary="pharmacy")]
-want = "Emergency ho to 112 ya 108 dial karein. SMS Hospital 1.3 km door hai aur abhi khula hai."
+want = "In an emergency, call 112 or 108. SMS Hospital 1.3 km door hai aur abhi khula hai."
 out = ask("sabse paas hospital kahan hai?", [H2], BAD)
 check("JSON reply: 112/108 line, the facts, nothing else", out["reply"] == want, out["reply"])
 check("JSON cards: open first, pharmacy gone, one Google call", [p["name"] for p in out["places"]] == ["SMS Hospital", "City Care Hospital"]
@@ -264,7 +264,7 @@ check("pharmacy: 5 asked", google["max"] == 5)
 check("no model answered: the facts, never a delivery app", out["error"] == "LLM_TOTAL_FAILURE"
       and out["reply"] == "Chromwell Pharmacy, 50 m away; open now." and "Blinkit" not in json.dumps(out), out["reply"])
 out = ask("nearest hospital", [H2], None)
-check("no model answered, hospital: 112/108 first", out["reply"].startswith("Emergency ho to 112 ya 108 dial karein. SMS Hospital"), out["reply"])
+check("no model answered, hospital: 112/108 first", out["reply"].startswith("In an emergency, call 112 or 108. SMS Hospital"), out["reply"])
 out = ask("nearest hospital", [[H2[2]], [pl("Far Hospital", 6000, True)]], "Far Hospital is 6.0 km away.")
 check("only a medical shop in 3 km: one look at 10 km finds the hospital", google["radii"] == [3000, 10000]
       and [p["name"] for p in out["places"]] == ["Far Hospital"], out["places"])

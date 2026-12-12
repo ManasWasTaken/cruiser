@@ -456,11 +456,13 @@ def older_travellers(s: BookingState) -> int:
     return sum(1 for t in s.travellers if isinstance(t.get("age"), int) and t["age"] >= ELDERLY_AGE)
 
 
-def partner_notes(s: BookingState) -> List[str]:
+def partner_notes(s: BookingState, lang: str = "hi") -> List[str]:
     """Notes for the booking partner, derived by CODE from the ages (never asked as a separate question)."""
     n = older_travellers(s)
     if not n:
         return []
+    if lang == "en":
+        return [f"Travellers aged {ELDERLY_AGE} or over: {n}. Please look for a ground-floor room or lift access."]
     return [f"{n} yatri {ELDERLY_AGE} saal ya usse upar hain; lift ya ground floor wala kamra dekhein."]
 
 
@@ -703,7 +705,7 @@ def summary_lines(s: BookingState, lang: str) -> List[Dict[str, str]]:
         hotel = {"part": "hotel", "label": L["hotel"], "text": ", ".join([
             f"{'Type' if not hi else 'Prakaar'}: {_value_label(a.get('hotel_type'), lang)}",
             f"{'Rooms' if not hi else 'Kamre'}: {_value_label(a.get('hotel_rooms'), lang)}"])}
-        notes = partner_notes(s)
+        notes = partner_notes(s, lang)
         if notes:
             hotel["note"] = " ".join(notes)     # under the hotel summary only
         lines.append(hotel)
@@ -958,7 +960,7 @@ def view(s: BookingState, lang: str = "hi", error: Optional[str] = None) -> Dict
     if qid in ("review", "change"):
         out["summary"] = summary_lines(s, lang)
         out["consent"] = CONSENT[screen_lang(lang)]
-        out["partnerNotes"] = partner_notes(s)
+        out["partnerNotes"] = partner_notes(s, lang)
     return out
 
 
@@ -1120,13 +1122,13 @@ def _account_name(db, user_id: str) -> Optional[str]:
         return None
 
 
-def start(redis_conn, db, user_id: str, trip, services: Optional[List[str]] = None) -> BookingState:
+def start(redis_conn, db, user_id: str, trip, services: Optional[List[str]] = None, lang: str = "hi") -> BookingState:
     """Resume the flow for this trip, or start a new one. `trip` is already owner-checked by the caller."""
     s = load(redis_conn, user_id, trip.id)
     if s is not None:
         log_event("resume", s, step=current_question(s))
         return s
-    existing = current_request(db, user_id, trip.id)
+    existing = current_request(db, user_id, trip.id, lang)
     if existing and existing["open"]:
         log_event("start_blocked", None, open_request=True)
         raise RequestExists(existing)
@@ -1263,26 +1265,26 @@ SCREEN_ACTIONS = {"booking:get", "booking:start", "booking:answer", "booking:bac
 def screen_action(redis_conn, db, user_id: str, trip, action: str, data: Dict[str, Any]) -> Dict[str, Any]:
     """WS booking:* and the REST routes. `trip` is the owner-checked trip; the key is always the session user's."""
     if action == "booking:request":                # read-only: this user's latest request for this trip
-        return {"request": current_request(db, user_id, trip.id)}
+        return {"request": current_request(db, user_id, trip.id, "en")}
     if action == "booking:get":
         s = load(redis_conn, user_id, trip.id)
-        return response(s, request=None if s else current_request(db, user_id, trip.id))
+        return response(s, lang="en", request=None if s else current_request(db, user_id, trip.id, "en"))
     if action == "booking:start":
         services = data.get("services") if isinstance(data.get("services"), list) else None
         try:
-            return response(start(redis_conn, db, user_id, trip, services))
+            return response(start(redis_conn, db, user_id, trip, services, lang="en"), lang="en")
         except RequestExists as err:
-            return {"active": False, "request": err.request, "message": already_text(err.request, "hi"),
-                    "testNote": test_note("hi")}
+            return {"active": False, "request": err.request, "message": already_text(err.request, "en"),
+                    "testNote": test_note("en")}
     if action == "booking:answer":
-        s, out = answer(redis_conn, user_id, trip.id, str(data.get("question") or "")[:40], _screen_value(data.get("value")))
-        return response(s, out)
+        s, out = answer(redis_conn, user_id, trip.id, str(data.get("question") or "")[:40], _screen_value(data.get("value")), lang="en")
+        return response(s, out, lang="en")
     if action == "booking:back":
-        return response(back(redis_conn, user_id, trip.id))
+        return response(back(redis_conn, user_id, trip.id), lang="en")
     if action == "booking:cancel":
         cancel(redis_conn, user_id, trip.id)
-        return {"active": False, "cancelled": True, "message": CANCELLED["hi"], "offer": OFFER["hi"],
-                "request": current_request(db, user_id, trip.id)}
+        return {"active": False, "cancelled": True, "message": CANCELLED["en"], "offer": OFFER["en"],
+                "request": current_request(db, user_id, trip.id, "en")}
     raise ValueError("Unknown booking action")
 
 

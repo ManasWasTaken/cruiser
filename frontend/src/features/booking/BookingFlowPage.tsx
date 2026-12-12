@@ -9,7 +9,7 @@ import { cleanAgeInput, cleanPhoneInput, nameProblem, notifyPending, toggleServi
 
 /**
  * Booking stage 2: one question at a time (the server decides which), large tap choices, typed names / ages / phone,
- * "2 of 5", Back and "Abhi nahi". Voice answers the same questions: a voice reply fires BOOKING_CHANGED and this
+ * "2 of 5", Back and "Not now". Voice answers the same questions: a voice reply fires BOOKING_CHANGED and this
  * screen reloads (also when the window regains focus). Nothing is saved to the database and nothing is sent.
  */
 export const BookingFlowPage: React.FC = () => {
@@ -83,7 +83,7 @@ export const BookingFlowPage: React.FC = () => {
   if (!tripId) {
     return (
       <div className="max-w-xl mx-auto px-4 pt-10 pb-28 text-center space-y-4">
-        <p className="text-sm font-bold text-[var(--color-text-primary)]">Pehle trip kholiye.</p>
+        <p className="text-sm font-bold text-[var(--color-text-primary)]">Open a trip first.</p>
         <button type="button" onClick={() => navigate('/trips')} className="min-h-12 w-full rounded-2xl bg-[var(--color-primary)] text-white font-extrabold text-sm dark:text-zinc-950">My trips</button>
       </div>
     );
@@ -150,12 +150,12 @@ export const BookingFlowPage: React.FC = () => {
       {finishedOrGone && (
         <div className="space-y-4 text-center">
           <p role="status" className="text-base font-extrabold text-[var(--color-text-primary)]">
-            {view.finished || view.request?.open ? (view.message || `Request ${view.request?.requestNo}: ${view.request?.statusLabel}`) : 'Booking band hai.'}
+            {view.finished || view.request?.open ? (view.message || `Request ${view.request?.requestNo}: ${view.request?.statusLabel}`) : 'Booking is closed.'}
           </p>
           {!view.finished && !view.request?.open && (
-            <button type="button" className={choiceCls} onClick={() => void run(() => bookingApi.start(tripId))}>Phir se shuru karein</button>
+            <button type="button" className={choiceCls} onClick={() => void run(() => bookingApi.start(tripId))}>Start over</button>
           )}
-          <button type="button" className={primaryCls} onClick={() => navigate('/trip')}>Trip par wapas</button>
+          <button type="button" className={primaryCls} onClick={() => navigate('/trip')}>Back to trip</button>
         </div>
       )}
 
@@ -179,7 +179,7 @@ export const BookingFlowPage: React.FC = () => {
                   </button>
                 );
               })}
-              <button type="button" className={primaryCls} disabled={!picked.length || busy} onClick={() => answer(picked)}>Aage</button>
+              <button type="button" className={primaryCls} disabled={!picked.length || busy} onClick={() => answer(picked)}>Continue</button>
             </div>
           )}
 
@@ -194,10 +194,10 @@ export const BookingFlowPage: React.FC = () => {
           {view.question === 'flight_airline' && (
             <form className="flex gap-2" onSubmit={(e) => {
               e.preventDefault();
-              if (nameProblem(text, 40) === 'script') { setLocalError('Airline ka naam English ya Hindi mein likhiye.'); return; }
+              if (nameProblem(text, 40) === 'script') { setLocalError('Enter the airline name in English or Hindi.'); return; }
               if (text.trim()) answer(text.trim());
             }}>
-              <input aria-label="Koi khaas airline" placeholder="Koi khaas airline" maxLength={40} value={text}
+              <input aria-label="Preferred airline" placeholder="Preferred airline" maxLength={40} value={text}
                 onChange={(e) => setText(e.target.value)} className={inputCls} />
               <button type="submit" disabled={!text.trim() || busy} className={`${primaryCls} w-auto shrink-0 px-5`}>OK</button>
             </form>
@@ -211,12 +211,12 @@ export const BookingFlowPage: React.FC = () => {
               {view.kind === 'name' && view.accountName && (
                 <button type="button" disabled={busy} className={choiceCls}
                   onClick={() => { setLocalError(null); setText(view.accountName || ''); }}>
-                  Mera naam
+                  Use my name
                 </button>
               )}
               <input
-                aria-label={view.kind === 'name' ? 'Naam' : view.kind === 'age' ? 'Umar' : 'Mobile number'}
-                placeholder={view.kind === 'name' ? 'Naam' : view.kind === 'age' ? 'Umar (saal)' : '10 digit mobile number'}
+                aria-label={view.kind === 'name' ? 'Name' : view.kind === 'age' ? 'Age' : 'Mobile number'}
+                placeholder={view.kind === 'name' ? 'Name' : view.kind === 'age' ? 'Age in years' : '10 digit mobile number'}
                 inputMode={view.kind === 'name' ? 'text' : view.kind === 'age' ? 'numeric' : 'tel'}
                 autoComplete={view.kind === 'phone' ? 'tel-national' : view.kind === 'name' ? 'name' : 'off'}
                 maxLength={view.kind === 'name' ? NAME_MAX : undefined}
@@ -228,7 +228,7 @@ export const BookingFlowPage: React.FC = () => {
                 }}
                 className={inputCls}
               />
-              <button type="submit" disabled={!text.trim() || busy} className={primaryCls}>Aage</button>
+              <button type="submit" disabled={!text.trim() || busy} className={primaryCls}>Continue</button>
             </form>
           )}
 
@@ -243,17 +243,17 @@ export const BookingFlowPage: React.FC = () => {
                       {line.note && <p className="wrap-anywhere mt-1 text-xs font-medium text-[var(--color-text-secondary)]">{line.note}</p>}
                     </div>
                     <button type="button" disabled={busy} onClick={() => answer(`change:${line.part}`)}
-                      className="min-h-11 shrink-0 px-2 text-xs font-bold text-[var(--color-primary)] hover:underline">Badlein</button>
+                      className="min-h-11 shrink-0 px-2 text-xs font-bold text-[var(--color-primary)] hover:underline">Edit</button>
                   </li>
                 ))}
               </ul>
               <p className="text-xs font-medium text-[var(--color-text-secondary)]">{view.consent}</p>
-              <button type="button" disabled={busy} className={primaryCls} onClick={() => answer('yes')}>Haan, sahi hai</button>
+              <button type="button" disabled={busy} className={primaryCls} onClick={() => answer('yes')}>Yes, confirm</button>
             </div>
           )}
 
           <button type="button" onClick={() => void notNow()} className="min-h-11 w-full text-sm font-bold text-[var(--color-text-secondary)] hover:underline">
-            Abhi nahi
+            Not now
           </button>
         </div>
       )}

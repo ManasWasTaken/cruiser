@@ -36,7 +36,7 @@ export interface BookingView {
   traveller?: { index: number; isChild: boolean; total: number };
   summary?: BookingSummaryLine[];
   consent?: string;
-  /** Traveller 1 only: the account's name for the optional "Mera naam" button (never filled in by itself). */
+  /** Traveller 1 only: the account's name for the optional "Use my name" button (never filled in by itself). */
   accountName?: string;
   partnerNotes?: string[];
   /** The live summary: every field of the chosen services, "-" until answered, the current one marked. */
